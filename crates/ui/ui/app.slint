@@ -7,30 +7,10 @@ import "fonts/Anton-Regular.ttf";
 import "fonts/Barlow-Regular.ttf";
 import "fonts/Barlow-SemiBold.ttf";
 import { AppState, Feedback } from "state.slint";
-import { Caption, Hit, Icon, Icons, Motion, Ring } from "kit.slint";
+import { Caption, Hit, Icon, Icons, Caps, Measure, Motion, Ring, RingValue, Words } from "kit.slint";
 import { DeskHistory, DeskSessions, DeskSettings, DeskToday, FirstRunPage, PanelSetup, PanelStrap, PanelToday, PanelWeek, PanelYou } from "pages.slint";
 
 export { AppState, Feedback, Mode }
-
-// Number in the display face with its unit beside it.
-component Reading inherits HorizontalLayout {
-    in property <string> value;
-    in property <string> unit;
-    in property <bool> faint;
-    spacing: 10px;
-    alignment: start;
-    Text {
-        text: root.value;
-        color: root.faint ? Tokens.ink3 : Tokens.ink;
-        font-size: Tokens.type-heading;
-        font-family: Tokens.font-display;
-        vertical-alignment: bottom;
-    }
-    Caption {
-        text: root.unit;
-        vertical-alignment: bottom;
-    }
-}
 
 // The WristXR watch card, 14 cm on the wrist. One glance answers one question: the ring with
 // today's kcal inside; the session, active minutes and heart rate sit beside it.
@@ -79,26 +59,19 @@ export component WatchView inherits Window {
                         progress: AppState.progress;
                         thickness: 14px;
                     }
-                    VerticalLayout {
-                        alignment: center;
-                        Text {
-                            text: AppState.kcal-text;
-                            color: Tokens.ink;
-                            font-size: Tokens.type-watch-big;
-                            font-family: Tokens.font-display;
-                            horizontal-alignment: center;
-                        }
-                        Caption {
-                            text: AppState.goal-text;
-                            color: AppState.goal-met ? Tokens.accent : Tokens.ink2;
-                            horizontal-alignment: center;
-                        }
+                    RingValue {
+                        value: AppState.kcal-text;
+                        label: AppState.goal-text;
+                        met: AppState.goal-met;
+                        size: Tokens.type-watch-big;
+                        inner: 184px - 2 * 14px;
                     }
                 }
             }
             VerticalLayout {
                 alignment: center;
-                spacing: 10px;
+                // Every row is a box of what is seen (the pill, digits, capitals), so one step keeps them evenly apart.
+                spacing: Tokens.space-5;
                 horizontal-stretch: 1;
                 // The pill names what is being counted; the dot means counting.
                 HorizontalLayout {
@@ -134,18 +107,18 @@ export component WatchView inherits Window {
                         }
                     }
                 }
-                Reading {
+                Measure {
                     value: AppState.active-value;
                     unit: "min active";
                 }
-                if AppState.hr-shown: Reading {
+                if AppState.hr-shown: Measure {
                     value: AppState.hr-value;
                     unit: AppState.hr-label;
-                    faint: !AppState.hr-live;
+                    ink: AppState.hr-live ? Tokens.ink : Tokens.ink3;
                 }
-                if !AppState.hr-shown && !AppState.tracking: Caption {
+                if !AppState.hr-shown && !AppState.tracking: Words {
                     text: "Starts when you play";
-                    color: Tokens.ink3;
+                    ink: Tokens.ink3;
                 }
             }
         }
@@ -206,15 +179,14 @@ export component WatchView inherits Window {
                 duration: Motion.fade;
                 easing: ease-out;
             }
+            // The word's box is as tall as its capitals (Caps), so the line under it reads with it.
             VerticalLayout {
                 alignment: center;
-                spacing: 6px;
-                Text {
+                spacing: Tokens.space-3;
+                Caps {
                     text: "GOAL";
-                    color: Tokens.on-accent;
-                    font-size: Tokens.type-watch-huge;
-                    font-family: Tokens.font-display;
-                    horizontal-alignment: center;
+                    size: Tokens.type-watch-huge;
+                    ink: Tokens.on-accent;
                 }
                 Text {
                     text: AppState.celebrate-text;
@@ -432,13 +404,19 @@ export component DesktopWindow inherits Window {
                     padding-bottom: Tokens.space-5;
                     spacing: Tokens.space-2;
                     alignment: root.narrow ? center : start;
-                    // The mark in the theme's accent, as tall as the wordmark's capitals.
-                    Image {
-                        source: @image-url("../../../packaging/brand/sweatxr-mark.svg");
-                        colorize: Tokens.accent;
+                    // The mark in the theme's accent, as tall as the wordmark's capitals and level with them. Beside
+                    // the wordmark the row is as tall as Anton's line box, whose capitals sit below its middle: the
+                    // mark comes down to their centre (0.18 of its size in the test renders).
+                    Rectangle {
                         width: Tokens.type-brand * 1.15;
                         height: self.width;
-                        y: (parent.height - self.height) / 2;
+                        Image {
+                            source: @image-url("../../../packaging/brand/sweatxr-mark.svg");
+                            colorize: Tokens.accent;
+                            width: parent.width;
+                            height: self.width;
+                            y: root.narrow ? 0px : parent.height * 0.18;
+                        }
                     }
                     if !root.narrow: Text {
                         vertical-alignment: center;

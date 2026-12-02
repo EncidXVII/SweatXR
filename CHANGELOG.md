@@ -4,6 +4,22 @@ All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.4] - 2026-12-02
+
+### Fixed
+- The goal ring: the line under the number ("goal met", "of 300 kcal") no longer presses against the ring or runs
+  into it. The number and its line are one pair in the middle of the ring, with the same space above and below, on
+  the watch, the panel and the desktop.
+- A four-digit number in the ring is set smaller, so it no longer reaches the ring's sides on the watch.
+- A number and its unit stand on one line ("0 min active", "178 bpm", "991 kcal"). The unit hung below the number.
+- The watch's rows beside the ring are evenly spaced.
+- The mark in the desktop sidebar sits level with the SweatXR wordmark. It was a few pixels high.
+
+### Changed
+- A goal of 1000 kcal or more reads "of 3000" in the ring, without "kcal": with it the line reached the ring on
+  the watch.
+- The lime GOAL face keeps its kcal line close under the word.
+
 ## [0.8.3] - 2026-11-28
 
 ### Fixed

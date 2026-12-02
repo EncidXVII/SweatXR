@@ -127,8 +127,11 @@ fn today_page(s: &AppState, store: &Store, p: &Profile, today: Day, live: &Live)
     s.set_progress(progress);
     s.set_goal_met(progress >= 1.0);
     s.set_kcal_text(format!("{kcal:.0}").into());
+    // A goal of four digits leaves its unit out: with it the line reached the ring on the watch.
     s.set_goal_text(if progress >= 1.0 {
         "goal met".into()
+    } else if p.goal_kcal >= 1000 {
+        format!("of {}", p.goal_kcal).into()
     } else {
         format!("of {} kcal", p.goal_kcal).into()
     });

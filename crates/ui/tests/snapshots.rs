@@ -245,6 +245,22 @@ fn every_view_matches_its_snapshot() {
     )
     .expect("refresh");
     check("watch_empty", &mut watch);
+
+    // The longest line a ring holds, at the highest goal: it must stay clear of the ring.
+    let high = Profile {
+        goal_kcal: 3000,
+        ..p.clone()
+    };
+    refresh(
+        &watch.ui.global::<AppState>(),
+        &empty,
+        &high,
+        NOW,
+        &Nav::default(),
+        &none,
+    )
+    .expect("refresh");
+    check("watch_highest_goal", &mut watch);
 }
 
 /// UI spike numbers for DECISIONS.md: `cargo test --release -p sweatxr-ui -- --ignored --nocapture`.

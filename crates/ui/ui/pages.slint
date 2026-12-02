@@ -3,7 +3,7 @@
 
 import { Tokens, Mode } from "@tokens";
 import { AppState, HrDevice, SessionRow } from "state.slint";
-import { Body, Button, Big, BarChart, Caption, ChoiceRow, GameRowView, Group, Hit, Icon, IconButton, Icons, Meter, Motion, Ring, Row, SectionHead, Segmented, Steps, StepRow, SwitchRow, Title } from "kit.slint";
+import { Body, Button, Big, BarChart, Caption, ChoiceRow, GameRowView, Group, Hit, Icon, IconButton, Icons, Meter, Measure, Motion, Ring, RingValue, Row, SectionHead, Segmented, Steps, StepRow, SwitchRow, Title } from "kit.slint";
 
 // Profile rows shared by first run, the VR panel and the desktop. Rust clamps and saves on every change.
 export component WeightRow inherits StepRow {
@@ -194,17 +194,11 @@ export component PanelToday inherits VerticalLayout {
                         progress: AppState.progress;
                         thickness: 16px;
                     }
-                    VerticalLayout {
-                        alignment: center;
-                        Big {
-                            text: AppState.kcal-text;
-                            horizontal-alignment: center;
-                        }
-                        Caption {
-                            text: AppState.goal-text;
-                            color: AppState.goal-met ? Tokens.accent : Tokens.ink2;
-                            horizontal-alignment: center;
-                        }
+                    RingValue {
+                        value: AppState.kcal-text;
+                        label: AppState.goal-text;
+                        met: AppState.goal-met;
+                        inner: 210px - 2 * 16px;
                     }
                 }
             }
@@ -651,25 +645,18 @@ component Figure inherits VerticalLayout {
     in property <string> value;
     in property <string> unit;
     in property <length> size: Tokens.type-heading;
-    spacing: Tokens.space-1;
+    spacing: Tokens.space-3;
+    // Its own height: the chart under a row of these takes what a card has to spare.
+    vertical-stretch: 0;
+    alignment: start;
     Caption {
         text: root.label;
     }
-    HorizontalLayout {
-        spacing: Tokens.space-2;
-        alignment: start;
-        Text {
-            text: root.value;
-            color: Tokens.ink;
-            font-size: root.size;
-            font-family: Tokens.font-display;
-            vertical-alignment: bottom;
-        }
-        if root.unit != "": Caption {
-            text: root.unit;
-            font-size: Tokens.type-body;
-            vertical-alignment: bottom;
-        }
+    Measure {
+        value: root.value;
+        unit: root.unit;
+        size: root.size;
+        unit-size: Tokens.type-body;
     }
 }
 
@@ -709,19 +696,12 @@ component TodaySummary inherits Rectangle {
                     progress: AppState.progress;
                     thickness: 18px;
                 }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: Tokens.space-1;
-                    Big {
-                        text: AppState.kcal-text;
-                        horizontal-alignment: center;
-                    }
-                    Caption {
-                        text: AppState.goal-text;
-                        font-size: Tokens.type-body;
-                        color: AppState.goal-met ? Tokens.accent : Tokens.ink2;
-                        horizontal-alignment: center;
-                    }
+                RingValue {
+                    value: AppState.kcal-text;
+                    label: AppState.goal-text;
+                    met: AppState.goal-met;
+                    label-size: Tokens.type-body;
+                    inner: 240px - 2 * 18px;
                 }
             }
         }

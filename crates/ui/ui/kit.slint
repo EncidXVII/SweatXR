@@ -70,6 +70,105 @@ export component Big inherits Text {
     font-family: Tokens.font-display;
 }
 
+// Anton text in a box as tall as its capitals or digits, which are drawn whole (the text keeps its own line box and
+// only overhangs this one). Anton's line box has as much air again above and below the letters, and they sit a little
+// under its middle: laid out by the line box, whatever came under the text stood far from it.
+export component Caps inherits Rectangle {
+    in property <string> text;
+    in property <length> size: Tokens.type-display;
+    in property <brush> ink: Tokens.ink;
+    height: root.size * 0.78;
+    min-width: caps.preferred-width;
+    vertical-stretch: 0;
+    caps := Text {
+        width: parent.width;
+        height: self.preferred-height;
+        y: (parent.height - self.height) / 2 + root.size * 0.014;
+        text: root.text;
+        color: root.ink;
+        font-size: root.size;
+        font-family: Tokens.font-display;
+        horizontal-alignment: center;
+    }
+}
+
+// Barlow text in a box from the top of its capitals and digits to its baseline (0.69 of its size, starting 0.19
+// under the top of its line box); descenders hang below. Beside or under Caps it lines up by what is seen.
+export component Words inherits Rectangle {
+    in property <string> text;
+    in property <length> size: Tokens.type-small;
+    in property <brush> ink: Tokens.ink2;
+    in property <TextHorizontalAlignment> align: left;
+    height: root.size * 0.69;
+    min-width: words.preferred-width;
+    vertical-stretch: 0;
+    words := Text {
+        width: parent.width;
+        height: self.preferred-height;
+        y: -root.size * 0.19;
+        text: root.text;
+        color: root.ink;
+        font-size: root.size;
+        font-family: Tokens.font-body;
+        horizontal-alignment: root.align;
+    }
+}
+
+// A number in the display face with its unit beside it, both standing on one baseline. (Aligned by the bottoms of
+// their line boxes, the unit hung below the number: Anton's box reaches further under its digits than Barlow's.)
+export component Measure inherits HorizontalLayout {
+    in property <string> value;
+    in property <string> unit;
+    in property <length> size: Tokens.type-heading;
+    in property <length> unit-size: Tokens.type-small;
+    in property <brush> ink: Tokens.ink;
+    // As tall as its digits and no taller: a row that could stretch took a card's spare height from its neighbours.
+    height: root.size * 0.78;
+    vertical-stretch: 0;
+    spacing: Tokens.space-2;
+    alignment: start;
+    Caps {
+        text: root.value;
+        size: root.size;
+        ink: root.ink;
+    }
+    if root.unit != "": VerticalLayout {
+        alignment: end;
+        Words {
+            text: root.unit;
+            size: root.unit-size;
+        }
+    }
+}
+
+// The number inside a ring with its line under it, as one pair in the middle of the ring. What is centred is what
+// is seen: from the top of the digits to the baseline of the line (both boxes are trimmed to their letters), so the
+// space over the number equals the space under the line whether that line has a descender ("goal met") or not
+// ("of 300 kcal"). A number too wide for the ring is set smaller: four digits at full size reached its sides.
+export component RingValue inherits VerticalLayout {
+    in property <string> value;
+    in property <string> label;
+    // The goal is met: the line takes the accent.
+    in property <bool> met;
+    in property <length> size: Tokens.type-display;
+    in property <length> label-size: Tokens.type-small;
+    // The ring's inner diameter: the number keeps to about six tenths of it (an Anton digit is 0.43 of its size wide).
+    in property <length> inner;
+    property <length> fitted: min(root.size, root.inner * 1.44 / max(1, root.value.character-count));
+    alignment: center;
+    spacing: Tokens.space-3;
+    Caps {
+        text: root.value;
+        size: root.fitted;
+    }
+    Words {
+        text: root.label;
+        size: root.label-size;
+        ink: root.met ? Tokens.accent : Tokens.ink2;
+        align: center;
+    }
+}
+
 // Line icon on a 24-unit grid, drawn like the WristXR glyphs.
 export component Icon inherits Path {
     in property <string> d;

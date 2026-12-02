@@ -17,12 +17,12 @@ It keeps history per day and per game, and your data never leaves your computer.
 ![Written in Rust](https://img.shields.io/badge/Rust-orange?logo=rust&logoColor=white)
 
 <p>
-  <img src="crates/ui/tests/snapshots/snapshots__watch.snap.png" width="320" alt="SweatXR wrist watch overlay in SteamVR: goal ring marked DONE, 321 kcal burned, 40 active minutes, heart rate 142 bpm">
+  <img src="crates/ui/tests/snapshots/snapshots__watch.snap.png" width="320" alt="SweatXR wrist watch overlay in SteamVR: 321 kcal inside the goal ring, goal met, 40 active minutes, heart rate 142 bpm in zone 3">
 </p>
 
 | VR panel | Desktop history |
 |---|---|
-| <img src="crates/ui/tests/snapshots/snapshots__panel_today.snap.png" alt="SweatXR panel in VR, Today: 321 of 300 kcal goal and calories burned per game"> | <img src="crates/ui/tests/snapshots/snapshots__desktop_history_month.snap.png" alt="SweatXR desktop app, 30-day history: daily calorie bars and calories per VR game"> |
+| <img src="crates/ui/tests/snapshots/snapshots__panel_today.snap.png" alt="SweatXR panel in VR, Today: 321 kcal with the goal met, active minutes, heart rate zone and calories burned per game"> | <img src="crates/ui/tests/snapshots/snapshots__desktop_history_month.snap.png" alt="SweatXR desktop app, 30-day history: daily calorie bars and calories per VR game"> |
 
 **[Download for Windows](https://github.com/EncidXVII/SweatXR/releases/latest/download/sweatxr-windows-x64.zip)**
 · **[Linux x64 AppImage](https://github.com/EncidXVII/SweatXR/releases/latest/download/sweatxr-linux-x64.AppImage)**
