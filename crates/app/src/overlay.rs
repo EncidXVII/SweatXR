@@ -744,6 +744,8 @@ pub fn run(dirs: &Dirs, opts: &Opts) -> Result<(), Box<dyn Error>> {
     if let Err(e) = app.store.apply(&tracker.finish()) {
         tracing::warn!("store: {e}");
     }
+    // As at the end of any session: quitting SteamVR from the game is how most sessions end.
+    app.recalibrate();
     vr.destroy_overlay(ov_watch);
     vr.destroy_overlay(ov_panel);
     vr.destroy_overlay(ov_laser);
