@@ -38,7 +38,9 @@ fn uninstall(dirs: &Dirs) -> Result<(), Box<dyn Error>> {
             let _ = apps.set_auto_launch(APP_KEY, false);
             let _ = apps.remove_manifest(&manifest);
         }
-        Err(e) if e.code == ERR_NO_SERVER => {
+        // SteamVR off, or not installed at all (code 0: removed first, or a Monado or WiVRn machine): the data
+        // still goes.
+        Err(e) if e.code == ERR_NO_SERVER || e.code == 0 => {
             // As registering does with SteamVR off; SteamVR's list file is edited too, in case that did not stick.
             if let Ok(apps) = Apps::init(AppKind::Utility) {
                 let _ = apps.set_auto_launch(APP_KEY, false);
