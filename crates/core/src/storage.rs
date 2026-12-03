@@ -40,6 +40,9 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE profile ADD COLUMN theme INTEGER NOT NULL DEFAULT 0;",
     // The watch as the player placed it: "L" or "R" and the 12 numbers of its pose, space separated.
     "ALTER TABLE profile ADD COLUMN watch_pose TEXT;",
+    // Seconds with a heart rate are counted once a second for the calibration line: without this, each count read
+    // the whole table (about 60 ms after a year of play), and the watch hitched.
+    "CREATE INDEX samples_hr ON samples (ts) WHERE hr IS NOT NULL;",
 ];
 
 fn watch_pose_text(pose: Option<(Hand, [f32; 12])>) -> Option<String> {
