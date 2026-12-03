@@ -68,6 +68,11 @@ impl Tracker {
         p: &Profile,
     ) -> Vec<Event> {
         let mut out = Vec::new();
+        // The clock was set back a few seconds (a time sync): those seconds are counted already. Counting them again
+        // added them to the day twice.
+        if self.last_ts.is_some_and(|last| ts <= last && last - ts <= 10) {
+            return out;
+        }
         // Sleep, a debugger or a stalled loop: whatever happened in the gap was not tracked.
         let gap = self.last_ts.is_some_and(|last| ts - last > 10 || ts < last);
         self.last_ts = Some(ts);
