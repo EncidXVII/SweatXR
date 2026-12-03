@@ -15,7 +15,6 @@ use crate::{AppState, Bar, GameRow, HrDevice, ProfileData, SessionRow};
 
 const TODAY_GAMES: usize = 5;
 const HISTORY_GAMES: usize = 3;
-const DAY_SESSIONS: usize = 5;
 /// The strap page holds the found straps and calibration; 2 straps keep it from scrolling.
 const SHOWN_DEVICES: usize = 2;
 const MONTHS: [&str; 12] = [
@@ -279,7 +278,6 @@ fn sessions_page(s: &AppState, store: &Store, today: Day, offset: i32) -> Result
     };
     let rows: Vec<SessionRow> = sessions
         .iter()
-        .take(DAY_SESSIONS)
         .map(|x| {
             let minutes = ((x.end - x.start + 30) / 60).max(1);
             let detail = match x.hr_avg {
@@ -305,12 +303,6 @@ fn sessions_page(s: &AppState, store: &Store, today: Day, offset: i32) -> Result
     };
     s.set_sessions_label(label.into());
     s.set_sessions_has_next(offset < 0);
-    let more = sessions.len().saturating_sub(DAY_SESSIONS);
-    s.set_sessions_more(if more > 0 {
-        format!("{more} more in the day's TCX export").into()
-    } else {
-        SharedString::new()
-    });
     Ok(())
 }
 
