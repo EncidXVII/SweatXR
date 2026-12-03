@@ -1,5 +1,6 @@
 ---
 source: crates/ui/tests/interaction.rs
+assertion_line: 362
 expression: png(&mut desk)
 extension: png
 snapshot_kind: binary

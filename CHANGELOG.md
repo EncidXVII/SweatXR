@@ -4,6 +4,27 @@ All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.5] - 2026-12-03
+
+### Added
+- The history looks after itself. Once a day it is checked and copied to `sweatxr.backup.db` beside it. A history
+  that is damaged, gone or empty comes back from that copy (a day or two behind at most); the damaged file is kept
+  beside it as `sweatxr.damaged-<time>.db`, and Settings says so for a week. **Delete history** deletes the copy
+  and any damaged file too.
+
+### Fixed
+- Without a heart rate strap, the watch counted every second ever recorded once a second, for the calibration line.
+  After a year of play that took about 60 ms each time, and the pointer hitched. It reads an index now.
+- Calibration is fitted when the watch quits. Quitting SteamVR from the game is how most sessions end, and the
+  Strap page stayed on "20 of 20 min".
+- Uninstall works when SteamVR is not installed (removed first, or a Monado or WiVRn machine). It stopped before
+  deleting anything.
+- A clock set back a few seconds (a time sync) no longer counts those seconds twice.
+- The watch and the window opening an older history at the same moment no longer run the same upgrade step twice.
+
+### Changed
+- The Sessions page lists every session of the day, each with its TCX export. It showed the first five.
+
 ## [0.8.4] - 2026-12-02
 
 ### Fixed

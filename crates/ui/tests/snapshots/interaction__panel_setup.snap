@@ -1,5 +1,6 @@
 ---
 source: crates/ui/tests/interaction.rs
+assertion_line: 197
 expression: png(&mut panel)
 extension: png
 snapshot_kind: binary

@@ -1,5 +1,6 @@
 ---
 source: crates/ui/tests/snapshots.rs
+assertion_line: 100
 expression: "png(&rgba, w, h)"
 extension: png
 snapshot_kind: binary
