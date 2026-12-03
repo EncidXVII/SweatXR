@@ -9,4 +9,5 @@ publish = false
 
 [dependencies]
 rusqlite.workspace = true
+tracing.workspace = true
 quick-xml.workspace = true

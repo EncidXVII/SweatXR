@@ -140,6 +140,28 @@ impl App {
     pub fn open(dirs: &Dirs, hr: impl FnOnce(&Profile) -> Hr) -> Result<Self, Box<dyn Error>> {
         let store = Store::open(&dirs.db())?;
         let profile = store.profile()?;
+        // A damaged history set aside in the last week is said under Settings > Data, in the watch and the window
+        // alike, whichever of them found it.
+        let week_ago = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs().saturating_sub(7 * 86400));
+        let recent = sweatxr_core::storage::set_aside(&dirs.db())
+            .into_iter()
+            .rev()
+            .find(|p| {
+                let name = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                name.rsplit('-')
+                    .next()
+                    .and_then(|t| t.parse::<u64>().ok())
+                    .is_some_and(|t| t >= week_ago)
+            });
+        let data_status = recent.map_or(String::new(), |p| {
+            format!(
+                "The history file was found damaged and set aside as {}. SweatXR went on from its last daily backup, \
+                 or from an empty history if there was none.",
+                p.file_name().unwrap_or_default().to_string_lossy()
+            )
+        });
         Ok(Self {
             hr: hr(&profile),
             tracking: false,
@@ -149,7 +171,7 @@ impl App {
             profile,
             nav: Nav::default(),
             export_status: String::new(),
-            data_status: String::new(),
+            data_status,
             export_dir: dirs.export.clone(),
             db_path: dirs.db().display().to_string(),
         })

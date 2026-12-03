@@ -107,7 +107,128 @@ pub struct Store {
 }
 
 impl Store {
+    /// Opens the history, and looks after one copy of it, `sweatxr.backup.db` beside it:
+    /// - Once a day the file is checked and, when sound, copied there. The copy is taken at an open, before that
+    ///   day's play, so it can be a day or two behind.
+    /// - A history that is gone or empty while the copy exists comes back from the copy.
+    /// - A damaged history is set aside as `sweatxr.damaged-<time>.db` and the copy takes its place, or a new
+    ///   history starts when there is none. While the other SweatXR process holds the file it cannot be set aside:
+    ///   it is then opened as it is, as it always was, and the next start alone deals with it.
     pub fn open(path: &Path) -> Result<Self> {
+        let backup = path.with_extension("backup.db");
+        let damaged = |e: &rusqlite::Error| {
+            matches!(
+                e.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
+            )
+        };
+        // Before anything opens it: an empty history here would be checked, found sound and copied over the backup.
+        if std::fs::metadata(path).map_or(true, |m| m.len() == 0) && backup.exists() {
+            tracing::warn!("the history is gone or empty: the backup takes its place");
+            restore(&backup, path);
+        }
+        let sound = match Self::open_file(path) {
+            Ok(store) => match store.kept_safe(path, &backup) {
+                Ok(()) => return Ok(store),
+                Err(why) => why,
+            },
+            Err(e) if damaged(&e) => e.to_string(),
+            Err(e) => return Err(e),
+        };
+        tracing::warn!("the history is damaged ({sound}): set aside, the backup takes its place");
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let part = |tail: &str| std::path::PathBuf::from(format!("{}{tail}", path.display()));
+        let aside = |tail: &str| path.with_extension(format!("damaged-{stamp}.db{tail}"));
+        // Its -wal and -shm go along (left behind, they would be read into the file that replaces it) and go first:
+        // while the other SweatXR process holds the history open, Windows refuses, and nothing has moved. All of it
+        // or none: a step that fails puts the earlier ones back.
+        let mut moved: Vec<&str> = Vec::new();
+        for tail in ["-wal", "-shm", ""] {
+            if part(tail).exists() {
+                if std::fs::rename(part(tail), aside(tail)).is_err() {
+                    for tail in moved.into_iter().rev() {
+                        let _ = std::fs::rename(aside(tail), part(tail));
+                    }
+                    tracing::warn!("the damaged history is in use and stays for now");
+                    return Self::open_file(path);
+                }
+                moved.push(tail);
+            }
+        }
+        if backup.exists() {
+            restore(&backup, path);
+        }
+        match Self::open_file(path) {
+            // The backup is unreadable too: it is set aside as well, and a new history starts.
+            Err(e) if damaged(&e) => {
+                for tail in ["", "-wal", "-shm"] {
+                    let _ = std::fs::remove_file(part(tail));
+                }
+                let _ = std::fs::rename(&backup, path.with_extension(format!("damaged-{stamp}.backup")));
+                Self::open_file(path)
+            }
+            opened => opened,
+        }
+    }
+
+    /// The daily check and copy. Err says what is wrong with the file; anything else (a busy file, a full disk) is
+    /// a warning, and the next open tries again.
+    fn kept_safe(&self, path: &Path, backup: &Path) -> std::result::Result<(), String> {
+        let day = std::time::Duration::from_secs(86400);
+        let fresh = std::fs::metadata(backup)
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < day));
+        if fresh {
+            return Ok(());
+        }
+        match self
+            .conn
+            .query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0))
+        {
+            Ok(state) if state == "ok" => {}
+            Ok(state) => return Err(state),
+            Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseCorrupt) => {
+                return Err(e.to_string());
+            }
+            Err(e) => {
+                tracing::warn!("the history was not checked: {e}");
+                return Ok(());
+            }
+        }
+        // Written beside it, then renamed: a copy that stopped half-way never replaces a whole one. One left by a
+        // process that was ended mid-copy goes first.
+        let tmp = path.with_extension(format!("backup-{}.tmp", std::process::id()));
+        let start = format!(
+            "{}.backup-",
+            path.file_stem().unwrap_or_default().to_string_lossy()
+        );
+        for old in path
+            .parent()
+            .and_then(|d| std::fs::read_dir(d).ok())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = old.file_name().to_string_lossy().into_owned();
+            if name.starts_with(&start) && name.ends_with(".tmp") {
+                let _ = std::fs::remove_file(old.path());
+            }
+        }
+        let copied = self
+            .conn
+            .execute("VACUUM INTO ?1", [tmp.to_string_lossy()])
+            .is_ok()
+            && std::fs::rename(&tmp, backup).is_ok();
+        if !copied {
+            let _ = std::fs::remove_file(&tmp);
+            tracing::warn!("the history was not backed up");
+        }
+        Ok(())
+    }
+
+    fn open_file(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)?;
         // First: the pragmas below can meet the watch or the window opening the same file.
         conn.busy_timeout(std::time::Duration::from_secs(2))?;
@@ -418,6 +539,16 @@ impl Store {
         tx.execute_batch("DELETE FROM samples; DELETE FROM sessions; DELETE FROM daily;")?;
         tx.commit()?;
         self.open_session = None;
+        // Deleted means gone: the daily copy held the history too (the next open makes a new one), and so did a
+        // damaged file set aside.
+        if let Some(path) = self.conn.path().filter(|p| !p.is_empty()).map(Path::new) {
+            let _ = std::fs::remove_file(path.with_extension("backup.db"));
+            for old in set_aside(path) {
+                for tail in ["", "-wal", "-shm"] {
+                    let _ = std::fs::remove_file(format!("{}{tail}", old.display()));
+                }
+            }
+        }
         Ok(())
     }
 
@@ -433,6 +564,49 @@ impl Store {
         )?;
         st.query_map([limit], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }
+}
+
+/// Puts the backup where the history was, whole or not at all: copied beside it, then renamed, so a copy that
+/// stopped half-way never stands in for the history.
+fn restore(backup: &Path, path: &Path) {
+    let tmp = path.with_extension(format!("restore-{}.tmp", std::process::id()));
+    if std::fs::copy(backup, &tmp)
+        .and_then(|_| std::fs::rename(&tmp, path))
+        .is_err()
+    {
+        let _ = std::fs::remove_file(&tmp);
+        tracing::warn!("the backup could not be put in the history's place");
+        // The history now starts empty. Marked as fresh, the backup is not replaced by that empty one today, and
+        // the next start can still bring it back.
+        let now = std::time::SystemTime::now();
+        let _ = std::fs::File::options()
+            .write(true)
+            .open(backup)
+            .and_then(|f| f.set_modified(now));
+    }
+}
+
+/// Damaged histories set aside beside `path` (see `Store::open`), oldest first: `sweatxr.damaged-<unix time>.db`.
+pub fn set_aside(path: &Path) -> Vec<std::path::PathBuf> {
+    let start = format!(
+        "{}.damaged-",
+        path.file_stem().unwrap_or_default().to_string_lossy()
+    );
+    let mut found: Vec<_> = path
+        .parent()
+        .and_then(|dir| std::fs::read_dir(dir).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(&start))
+                && p.extension().is_some_and(|x| x == "db")
+        })
+        .collect();
+    found.sort();
+    found
 }
 
 fn migrate(conn: &mut Connection) -> Result<()> {
@@ -455,6 +629,142 @@ fn migrate(conn: &mut Connection) -> Result<()> {
 mod tests {
     use super::*;
     use crate::tracker::Tracker;
+
+    #[test]
+    fn a_damaged_history_is_set_aside_and_the_backup_takes_its_place() {
+        let dir = std::env::temp_dir().join(format!("sweatxr-damage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("t.db");
+        let t0 = 1_800_000_000;
+        let kcal = |s: &Store| s.days(s.day(t0), s.day(t0)).expect("days")[0].kcal;
+        let before = {
+            let mut store = Store::open(&path).expect("open");
+            run(&mut store, &mut Tracker::default(), t0, 60, 0.8, "a");
+            kcal(&store)
+        };
+        // The first open backed up an empty history; a day later the next one copies what is there now.
+        std::fs::remove_file(dir.join("t.backup.db")).expect("backup made at first open");
+        drop(Store::open(&path).expect("open"));
+        // Cut short, as the one damaged file seen so far was.
+        let bytes = std::fs::read(&path).expect("read");
+        assert!(before > 0.0 && bytes.len() > 8192);
+        std::fs::write(&path, &bytes[..bytes.len() / 2]).expect("cut");
+        for tail in ["-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{tail}", path.display()));
+        }
+        std::fs::remove_file(dir.join("t.backup.db")).expect("backup");
+        std::fs::write(dir.join("t.backup.db"), &bytes).expect("old backup");
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86400);
+        std::fs::File::options()
+            .write(true)
+            .open(dir.join("t.backup.db"))
+            .and_then(|f| f.set_modified(old))
+            .expect("age");
+        let mut store = Store::open(&path).expect("open after damage");
+        assert_eq!(kcal(&store), before);
+        assert_eq!(set_aside(&path).len(), 1, "the damaged file is kept");
+        // Deleting the history takes the backup and the damaged file with it.
+        store.delete_history().expect("delete");
+        assert!(set_aside(&path).is_empty() && !dir.join("t.backup.db").exists());
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_backup_outlives_a_history_that_is_gone_and_a_backup_that_is_damaged_too() {
+        let dir = std::env::temp_dir().join(format!("sweatxr-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let (path, backup) = (dir.join("t.db"), dir.join("t.backup.db"));
+        let t0 = 1_800_000_000;
+        let kcal = |s: &Store| s.days(s.day(t0), s.day(t0)).expect("days")[0].kcal;
+        let age = |file: &Path| {
+            let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86400);
+            std::fs::File::options()
+                .write(true)
+                .open(file)
+                .and_then(|f| f.set_modified(old))
+                .expect("age");
+        };
+        let before = {
+            let mut store = Store::open(&path).expect("open");
+            run(&mut store, &mut Tracker::default(), t0, 60, 0.8, "a");
+            kcal(&store)
+        };
+        std::fs::remove_file(&backup).expect("first backup");
+        drop(Store::open(&path).expect("open"));
+        let whole = std::fs::read(&backup).expect("backup");
+        // The history is gone (or emptied) and the backup is old: it comes back, and the backup is not emptied.
+        for gone in [false, true] {
+            for tail in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(format!("{}{tail}", path.display()));
+            }
+            if !gone {
+                std::fs::write(&path, b"").expect("empty");
+            }
+            age(&backup);
+            let store = Store::open(&path).expect("open");
+            assert!(before > 0.0 && kcal(&store) == before, "gone: {gone}");
+            drop(store);
+            let copy = Store::open_file(&backup).expect("backup opens");
+            assert_eq!(kcal(&copy), before, "the backup still holds the history");
+        }
+        // Both damaged: the app still starts, on a new history, and both files are kept.
+        std::fs::write(&path, &whole[..whole.len() / 2]).expect("cut");
+        std::fs::write(&backup, &whole[..whole.len() / 2]).expect("cut");
+        for tail in ["-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{tail}", path.display()));
+        }
+        age(&backup);
+        let store = Store::open(&path).expect("open with both damaged");
+        assert_eq!(kcal(&store), 0.0);
+        assert_eq!(set_aside(&path).len(), 1);
+        drop(store);
+        drop(Store::open(&path).expect("and again"));
+        assert_eq!(set_aside(&path).len(), 1, "no new set-aside file on each start");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_history_from_any_earlier_step_comes_up_to_date() {
+        for done in 0..MIGRATIONS.len() {
+            let mut conn = Connection::open_in_memory().expect("open");
+            for sql in &MIGRATIONS[..done] {
+                conn.execute_batch(sql).expect("step");
+            }
+            conn.pragma_update(None, "user_version", done as i64)
+                .expect("version");
+            migrate(&mut conn).unwrap_or_else(|e| panic!("from step {done}: {e}"));
+        }
+    }
+
+    #[test]
+    fn counting_heart_rate_seconds_reads_its_index_not_the_table() {
+        let store = Store::with(Connection::open_in_memory().expect("open"), utc).expect("store");
+        let plan: String = store
+            .conn
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM samples WHERE hr IS NOT NULL",
+                [],
+                |r| r.get(3),
+            )
+            .expect("plan");
+        assert!(plan.contains("samples_hr"), "{plan}");
+    }
+
+    #[test]
+    fn a_clock_set_back_a_few_seconds_counts_no_second_twice() {
+        let mut store = Store::with(Connection::open_in_memory().expect("open"), utc).expect("store");
+        let mut tracker = Tracker::default();
+        let t0 = 1_800_000_000;
+        run(&mut store, &mut tracker, t0, 60, 0.8, "a");
+        let day = store.day(t0);
+        let kcal = |s: &Store| s.days(day, day).expect("days")[0].kcal;
+        let before = kcal(&store);
+        run(&mut store, &mut tracker, t0 + 55, 5, 0.8, "a");
+        assert_eq!(kcal(&store), before);
+    }
 
     fn utc(_: i64) -> i32 {
         0

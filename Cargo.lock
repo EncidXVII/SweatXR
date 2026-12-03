@@ -4291,6 +4291,7 @@ version = "0.8.4"
 dependencies = [
  "quick-xml 0.42.0",
  "rusqlite",
+ "tracing",
 ]
 
 [[package]]
