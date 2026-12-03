@@ -109,9 +109,10 @@ pub struct Store {
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)?;
+        // First: the pragmas below can meet the watch or the window opening the same file.
+        conn.busy_timeout(std::time::Duration::from_secs(2))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        conn.busy_timeout(std::time::Duration::from_secs(2))?;
         Self::with(conn, local_offset)
     }
 
@@ -435,11 +436,16 @@ impl Store {
 }
 
 fn migrate(conn: &mut Connection) -> Result<()> {
-    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    for (i, sql) in (0i64..).zip(MIGRATIONS).skip(version.max(0) as usize) {
-        let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
-        tx.pragma_update(None, "user_version", i + 1)?;
+    let version = |c: &Connection| c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0));
+    // The watch and the window can open an older file at the same moment: each step takes the write lock and reads
+    // the version again under it, so a step runs once.
+    while (version(conn)?.max(0) as usize) < MIGRATIONS.len() {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let at = version(&tx)?.max(0);
+        if let Some(sql) = MIGRATIONS.get(at as usize) {
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", at + 1)?;
+        }
         tx.commit()?;
     }
     Ok(())
