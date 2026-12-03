@@ -131,6 +131,10 @@ No account, no telemetry, no network access. Everything is in one SQLite file:
 `%APPDATA%\SweatXR\data\sweatxr.db` on Windows, `~/.local/share/sweatxr/sweatxr.db` on Linux.
 Logs (`overlay.log`, `desktop.log`) sit next to it and contain game names, nothing else personal.
 
+Once a day SweatXR checks that file and copies it to `sweatxr.backup.db` in the same folder. A history that is
+damaged or gone comes back from the copy; the damaged file is kept beside it, and Settings says so. **Delete
+history** deletes the copy too.
+
 ## Accuracy
 
 All numbers are estimates.
