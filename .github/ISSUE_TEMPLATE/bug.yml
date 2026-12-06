@@ -1,0 +1,33 @@
+name: Bug
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        Drag `overlay.log` and `desktop.log` here. They are in the data folder: `%APPDATA%\SweatXR\data` on Windows,
+        `~/.local/share/sweatxr` on Linux. They hold game names and nothing else personal. A report without them
+        usually cannot be solved.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SweatXR version
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: System, headset and how it connects, controllers, heart rate strap
+      placeholder: Windows 11, Quest 3 over Virtual Desktop, Touch Plus, Polar H10
+    validations:
+      required: true
