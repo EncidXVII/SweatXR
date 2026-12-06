@@ -34,3 +34,7 @@ png = "0.18"
 [profile.release]
 lto = "thin"
 strip = true
+
+# Line numbers in backtraces and nothing more: full debug info made target/debug tens of gigabytes.
+[profile.dev]
+debug = "line-tables-only"
