@@ -40,6 +40,10 @@ UI changes update the PNG snapshots in `crates/ui/tests/snapshots`. Review them 
 Windows, no headset needed: `scripts\smoke.ps1` runs the overlay against SteamVR's null driver
 and checks memory, CPU and the log. It edits SteamVR's settings and restores them at the end.
 
+Debug builds carry line numbers only (`[profile.dev]` in `Cargo.toml`), which keeps `target/debug` from growing to
+tens of gigabytes. To inspect variables in a debugger, set `debug = true` there for that session and do not commit
+it.
+
 ## Layout
 
 | Crate | What lives there |
