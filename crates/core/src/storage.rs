@@ -489,7 +489,7 @@ impl Store {
                 end: r.get(4)?,
                 kcal: r.get(5)?,
                 active_min: r.get(6)?,
-                hr_avg: (count > 0).then(|| sum as f32 / count as f32),
+                hr_avg: (count > 0).then_some(sum as f32 / count as f32),
                 hr_max: r.get::<_, Option<u16>>(9)?.filter(|&m| m > 0),
             })
         })?
